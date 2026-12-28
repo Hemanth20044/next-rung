@@ -1,0 +1,374 @@
+"""Talks to Supabase: sign-in and saved profile items.
+
+Each browser session keeps its own client in st.session_state. Never put the
+client in st.cache_resource or a global variable: people would share a login.
+"""
+
+import base64
+import json
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import streamlit as st
+from postgrest import APIError
+from supabase import Client, ClientOptions, SupabaseException, create_client
+from supabase_auth.errors import AuthError, AuthRetryableError
+
+from services.limits import LimitError, limiters, scrambled
+from settings import get_secret
+
+TABLE = "profile_items"
+PROOF = "proof_items"
+MATCHES = "job_matches"
+APPLICATIONS = "applications"
+CHECKS = "job_checks"
+
+AUTH_MESSAGES = {
+    "invalid_credentials": "That email and password do not match.",
+    "email_not_confirmed": "Click the link in your confirmation email first.",
+    "same_password": "Choose a password you have not used here before.",
+    "weak_password": "Choose a longer or less common password.",
+    "user_already_exists": "That email already has an account. Sign in instead.",
+    "email_exists": "That email already has an account. Sign in instead.",
+    "email_address_invalid": "That email address was not accepted.",
+    "validation_failed": "Check the email address and password.",
+    "signup_disabled": "New accounts are turned off in Supabase.",
+    "email_address_not_authorized": (
+        "Supabase's free email service only sends to your project's own team. "
+        "See 'Sign-in emails' in README.md."
+    ),
+    "over_request_rate_limit": "Too many tries. Wait a few minutes, then try again.",
+    "over_email_send_rate_limit": (
+        "Supabase's hourly email limit was reached. Try again in an hour, or see "
+        "'Sign-in emails' in README.md."
+    ),
+}
+
+
+class DatabaseError(Exception):
+    """A Supabase problem, explained in words the user can act on."""
+
+
+class MissingTableError(DatabaseError):
+    """A script from the database folder has not been run yet."""
+
+
+def _is_admin_key(key: str) -> bool:
+    """True for keys that skip row level security, in the new or old format."""
+    if key.startswith("sb_secret_"):
+        return True
+    try:
+        payload = key.split(".")[1]
+        payload += "=" * (-len(payload) % 4)
+        return json.loads(base64.urlsafe_b64decode(payload))["role"] == "service_role"
+    except (IndexError, KeyError, TypeError, ValueError):
+        return False
+
+
+def _credentials() -> tuple[str, str]:
+    url, key = get_secret("SUPABASE_URL").rstrip("/"), get_secret("SUPABASE_KEY")
+    if not url or not key:
+        raise DatabaseError(
+            "SUPABASE_URL or SUPABASE_KEY is missing from .streamlit/secrets.toml."
+        )
+    if _is_admin_key(key):
+        raise DatabaseError(
+            "SUPABASE_KEY is an admin key, which skips your privacy rules. "
+            "Use the publishable key instead."
+        )
+    return url, key
+
+
+def check_supabase() -> None:
+    url, key = _credentials()
+    try:
+        response = httpx.get(
+            f"{url}/auth/v1/settings", headers={"apikey": key}, timeout=15
+        )
+    except (httpx.HTTPError, httpx.InvalidURL) as error:
+        raise DatabaseError(
+            "Could not reach your project. Check SUPABASE_URL, and that the "
+            "project is not paused in the Supabase dashboard."
+        ) from error
+    if response.status_code in (401, 403):
+        raise DatabaseError("The key was rejected. Check SUPABASE_KEY.")
+    if response.status_code != 200:
+        raise DatabaseError(f"Unexpected reply (code {response.status_code}).")
+
+
+# --- Sign-in -----------------------------------------------------------------
+
+
+def _new_client() -> Client:
+    url, key = _credentials()
+    # No background refresh thread: _signed_in_client() refreshes when needed.
+    try:
+        return create_client(url, key, ClientOptions(auto_refresh_token=False))
+    except (SupabaseException, httpx.InvalidURL) as error:
+        raise DatabaseError("SUPABASE_URL or SUPABASE_KEY is not valid.") from error
+
+
+def _auth_problem(error: AuthError) -> DatabaseError:
+    if isinstance(error, AuthRetryableError):
+        return DatabaseError("Could not reach Supabase. Try again in a moment.")
+    code = getattr(error, "code", None)
+    return DatabaseError(
+        AUTH_MESSAGES.get(code, f"Sign-in did not work. (code {code or 'unknown'})")
+    )
+
+
+def _remember(client: Client, user) -> None:
+    st.session_state.clear()
+    st.session_state.db_client = client
+    st.session_state.user = {"id": user.id, "email": user.email}
+
+
+def _check_password(email: str, password: str):
+    """Return a signed-in client and user, pausing after repeated wrong passwords."""
+    wrong, who = limiters()["passwords"], scrambled(email)
+    try:
+        wrong.check(who)
+    except LimitError as error:
+        raise DatabaseError(str(error)) from error
+    client = _new_client()
+    try:
+        result = client.auth.sign_in_with_password(
+            {"email": email, "password": password}
+        )
+    except AuthError as error:
+        if getattr(error, "code", None) == "invalid_credentials":
+            wrong.add(who)
+        raise _auth_problem(error) from error
+    wrong.clear(who)
+    return client, result.user
+
+
+def sign_in(email: str, password: str) -> None:
+    _remember(*_check_password(email, password))
+
+
+def sign_up(email: str, password: str) -> bool:
+    """Create an account. Returns True if signed in, False if email is pending."""
+    client = _new_client()
+    try:
+        result = client.auth.sign_up({"email": email, "password": password})
+    except AuthError as error:
+        raise _auth_problem(error) from error
+    if result.session is None:
+        return False
+    _remember(client, result.user)
+    return True
+
+
+def current_user() -> dict | None:
+    return st.session_state.get("user")
+
+
+def sign_out() -> None:
+    """Forget everything held for this browser session."""
+    client = st.session_state.get("db_client")
+    st.session_state.clear()
+    if client:
+        try:
+            client.auth.sign_out({"scope": "local"})
+        except (AuthError, httpx.HTTPError):
+            pass  # The login is already gone from this app.
+
+
+# --- Saved items -------------------------------------------------------------
+
+
+def _signed_in_client() -> Client:
+    client = st.session_state.get("db_client")
+    try:
+        session = client.auth.get_session() if client else None
+    except AuthRetryableError as error:
+        raise _auth_problem(error) from error
+    except AuthError:
+        session = None
+    if session is None:
+        raise DatabaseError("Your sign-in has ended. Sign out, then sign in again.")
+    return client
+
+
+def _run(query) -> list[dict]:
+    try:
+        return query.execute().data
+    except APIError as error:
+        if error.code == "NR001":
+            raise DatabaseError(
+                "You have reached the storage limit. Remove something first."
+            ) from error
+        if error.code in ("PGRST202", "PGRST205", "42P01"):
+            raise MissingTableError(
+                "Part of the database is missing. In Supabase's SQL Editor, run the script from the "
+                "database folder that you have not run yet."
+            ) from error
+        if error.code in ("PGRST301", "PGRST302", "PGRST303"):
+            raise DatabaseError(
+                "Your sign-in has ended. Sign out, then sign in again."
+            ) from error
+        if str(error.code) == "429":
+            raise DatabaseError("Too many requests. Wait a minute, then try again.") from error
+        raise DatabaseError(
+            f"Supabase refused the request. (code {error.code})"
+        ) from error
+    except httpx.HTTPError as error:
+        raise DatabaseError("Could not reach Supabase. Try again in a moment.") from error
+
+
+def list_items() -> list[dict]:
+    client = _signed_in_client()
+    return _run(
+        client.table(TABLE).select("id, category, title, details").order("created_at")
+    )
+
+
+def save_items(items: list[dict]) -> int:
+    client = _signed_in_client()
+    # Only these three fields are sent. The database adds the owner itself.
+    rows = [{name: item[name] for name in ("category", "title", "details")} for item in items]
+    return len(_run(client.table(TABLE).insert(rows)))
+
+
+def delete_item(item_id: str) -> None:
+    client = _signed_in_client()
+    _run(client.table(TABLE).delete().eq("id", item_id))
+
+
+def delete_all_items() -> int:
+    """Delete everything this person saved, in every table."""
+    client = _signed_in_client()
+    user_id = current_user()["id"]
+    count = 0
+    for table in (TABLE, PROOF, MATCHES, APPLICATIONS, CHECKS):
+        try:
+            count += len(_run(client.table(table).delete().eq("user_id", user_id)))
+        except MissingTableError:
+            continue  # No table means there is nothing in it to delete.
+    return count
+
+
+def delete_account(password: str) -> None:
+    """Delete the login and, through the database rules, everything saved with it."""
+    client = _signed_in_client()
+    _check_password(current_user()["email"], password)
+    _run(client.rpc("delete_my_account"))
+    st.session_state.clear()
+
+
+# --- Proof: projects, links and certificates ---------------------------------
+
+
+def _link_time(works: bool) -> str | None:
+    return datetime.now(UTC).isoformat() if works else None
+
+
+def list_proof() -> list[dict]:
+    client = _signed_in_client()
+    fields = "id, kind, title, details, url, link_worked_at"
+    return _run(client.table(PROOF).select(fields).order("created_at"))
+
+
+def add_proof(kind: str, title: str, details: str, url: str | None, works: bool) -> None:
+    client = _signed_in_client()
+    row = {
+        "kind": kind,
+        "title": title,
+        "details": details,
+        "url": url,
+        "link_worked_at": _link_time(works),
+    }
+    _run(client.table(PROOF).insert(row))
+
+
+def set_link_result(item_id: str, works: bool) -> None:
+    client = _signed_in_client()
+    change = {"link_worked_at": _link_time(works)}
+    _run(client.table(PROOF).update(change).eq("id", item_id))
+
+
+def delete_proof(item_id: str) -> None:
+    client = _signed_in_client()
+    _run(client.table(PROOF).delete().eq("id", item_id))
+
+
+# --- Saved matches -----------------------------------------------------------
+
+
+def list_matches() -> list[dict]:
+    client = _signed_in_client()
+    fields = "id, job_id, job_title, source, requirements, created_at"
+    return _run(client.table(MATCHES).select(fields).order("created_at"))
+
+
+def save_match(job_id: str, job_title: str, source: str, requirements: list[dict]) -> None:
+    client = _signed_in_client()
+    row = {
+        "job_id": job_id,
+        "job_title": job_title,
+        "source": source,
+        "requirements": requirements,
+    }
+    _run(client.table(MATCHES).insert(row))
+
+
+def delete_job(job_id: str) -> None:
+    client = _signed_in_client()
+    _run(client.table(MATCHES).delete().eq("job_id", job_id))
+
+
+# --- Application tracker -----------------------------------------------------
+
+
+def list_applications() -> list[dict]:
+    client = _signed_in_client()
+    fields = (
+        "id, job_id, title, company, status, next_step, deadline, notes, approved_text"
+    )
+    return _run(client.table(APPLICATIONS).select(fields).order("created_at"))
+
+
+def add_application(values: dict) -> None:
+    client = _signed_in_client()
+    _run(client.table(APPLICATIONS).insert(values))
+
+
+def update_application(application_id: str, values: dict) -> None:
+    client = _signed_in_client()
+    _run(client.table(APPLICATIONS).update(values).eq("id", application_id))
+
+
+def delete_application(application_id: str) -> None:
+    client = _signed_in_client()
+    _run(client.table(APPLICATIONS).delete().eq("id", application_id))
+
+
+def save_approved_text(job_id: str, title: str, company: str, text: str) -> None:
+    """Add approved text to this job's tracker entry, creating it if needed."""
+    for application in list_applications():
+        if application["job_id"] == job_id:
+            update_application(application["id"], {"approved_text": text})
+            return
+    add_application(
+        {"job_id": job_id, "title": title, "company": company, "approved_text": text}
+    )
+
+
+# --- AI job checks -----------------------------------------------------------
+
+
+def list_job_checks() -> list[dict]:
+    """Return the last 30 days of checks. Older ones are out of date anyway."""
+    client = _signed_in_client()
+    since = (datetime.now(UTC) - timedelta(days=30)).isoformat()
+    fields = "job_key, fingerprint, requirements, created_at"
+    return _run(client.table(CHECKS).select(fields).gte("created_at", since))
+
+
+def save_job_check(job_key: str, fingerprint: str, requirements: list[dict]) -> None:
+    client = _signed_in_client()
+    row = {"job_key": job_key, "fingerprint": fingerprint, "requirements": requirements}
+    _run(client.table(CHECKS).insert(row))
+    old = (datetime.now(UTC) - timedelta(days=30)).isoformat()
+    _run(client.table(CHECKS).delete().lt("created_at", old))

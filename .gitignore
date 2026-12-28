@@ -1,0 +1,21 @@
+# Private keys: never upload these
+.streamlit/secrets.toml
+.env
+
+# Optional database test
+node_modules/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Personal documents
+*.pdf
+
+# Computer and editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
