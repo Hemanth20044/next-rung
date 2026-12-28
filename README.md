@@ -1,12 +1,28 @@
 # Next Rung
 
+[![Tests](https://github.com/Hemanth20044/next-rung/actions/workflows/tests.yml/badge.svg)](https://github.com/Hemanth20044/next-rung/actions/workflows/tests.yml)
+
+**Live app: https://next-rung.streamlit.app** (choose **Try a sample**, no account needed)
+
 A free career helper. It compares your resume with a job, shows the line that supports
 each match, plans what to learn, finds jobs and tracks your applications.
 
-**Try a sample** in the menu works without an account, keys or AI.
-
 Built with Python, Streamlit, Supabase, Gemini and PyMuPDF. To put it online, see
 [Deploy](#deploy-to-streamlit-community-cloud).
+
+## How it works
+
+- **Scores come from code, not AI.** Gemini labels each job requirement and points to a
+  resume line by number. The app looks that line up itself, gives no credit if it does
+  not exist, and does the arithmetic in `services/match.py`.
+- **Each person's data is separate.** Row level security in the database decides who can
+  read a row, so a mistake in the app's pages cannot show it to another user.
+- **Drafts cannot invent facts unnoticed.** A second AI request checks every claim, code
+  flags unknown numbers, and flagged text cannot be approved (`services/drafts.py`).
+- **Free limits are protected.** Real AI needs sign-in, results are reused, and there are
+  limits per person and per day (`services/limits.py`).
+- **Tests try to break it.** They check the scoring rules, and act as a second user trying
+  to reach someone else's data (`tests/`).
 
 ## Set up (once)
 
