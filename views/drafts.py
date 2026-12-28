@@ -13,7 +13,7 @@ from services.drafts import (
     check_pieces,
     new_piece,
 )
-from settings import AI_WARNING
+from settings import AI_NOTE
 
 st.title("Tailored drafts")
 st.write(
@@ -24,22 +24,22 @@ st.write(
 if note := st.session_state.pop("drafts_note", None):
     getattr(st, note[0])(note[1])
 
-try:
-    matches = list_matches()
-except DatabaseError as error:
-    st.error(str(error))
-    st.stop()
-
-if not matches:
-    st.write("Save a match for the job first.")
-    st.page_link("views/job_match.py", label="Compare my resume with a job", icon="🎯")
-    st.stop()
-
-jobs = {match["job_id"]: match for match in matches}  # The latest match for each job
-work = st.session_state.get("tailored")
+work = st.session_state.get("tailored")  # Also filled in by the Find startups page
 
 if not work:
-    st.warning(AI_WARNING, title="Before you draft")
+    try:
+        matches = list_matches()
+    except DatabaseError as error:
+        st.error(str(error))
+        st.stop()
+    if not matches:
+        st.write("Save a match for the job first, or write to a startup.")
+        st.page_link("views/job_match.py", label="Compare my resume with a job", icon=":material/target:")
+        st.page_link("views/startups.py", label="Find startups", icon=":material/rocket_launch:")
+        st.stop()
+    jobs = {match["job_id"]: match for match in matches}  # The latest match for each job
+
+    st.caption(AI_NOTE)
     with st.form("start"):
         job_id = st.selectbox(
             "Saved job", list(jobs), format_func=lambda job: jobs[job]["job_title"]
@@ -77,7 +77,7 @@ if not work:
     }
     st.rerun()
 
-st.header(work["job"])
+st.header(work.get("heading") or work["job"])
 st.write(
     "Edit anything you like. Edited text is checked again before you can approve it. "
     "Empty a box to remove it."
@@ -150,7 +150,7 @@ else:
         try:
             save_approved_text(work["job_id"], work["title"], work["company"], final)
             st.success("Saved to your tracker.")
-            st.page_link("views/tracker.py", label="Open tracker", icon="🗂️")
+            st.page_link("views/tracker.py", label="Open tracker", icon=":material/view_kanban:")
         except DatabaseError as error:
             st.error(str(error))
 

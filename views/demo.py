@@ -35,5 +35,5 @@ show_plans([plan for plan in PLANS if plan["requirement"] in missing])
 
 if not current_user():
     st.header("Use your own resume")
-    st.page_link("views/account.py", label="Sign in or create an account", icon="🔑")
-st.page_link("views/privacy.py", label="How your information is handled", icon="🔒")
+    st.page_link("views/account.py", label="Sign in or create an account", icon=":material/key:")
+st.page_link("views/privacy.py", label="How your information is handled", icon=":material/lock:")

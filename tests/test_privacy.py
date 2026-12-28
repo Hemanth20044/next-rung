@@ -19,7 +19,7 @@ from services import ai, database, limits, password_reset  # noqa: E402
 SQL = "\n".join(p.read_text(encoding="utf-8") for p in sorted(ROOT.glob("database/*.sql")))
 TABLES = re.findall(r"create table public\.(\w+)", SQL)
 PUBLIC_PAGES = ("home", "demo", "account", "privacy", "find_jobs", "job_match", "resume")
-PRIVATE_PAGES = ("import_resume", "profile", "proof", "progress", "drafts", "tracker")
+PRIVATE_PAGES = ("import_resume", "profile", "proof", "progress", "drafts", "startups", "tracker")
 
 
 def open_app(**state):
@@ -105,7 +105,7 @@ class VisitorTests(unittest.TestCase):
             patch("services.ai.genai.Client") as gemini,
             self.assertRaisesRegex(ai.AIError, "Sign in"),
         ):
-            ai.check_gemini()
+            ai.review_resume("text", "job")
         gemini.assert_not_called()
 
     def test_sample_works_for_visitors(self):
@@ -130,17 +130,17 @@ class SessionTests(unittest.TestCase):
         source = (ROOT / "services/database.py").read_text(encoding="utf-8")
         self.assertNotRegex(source, r"@st\.cache")
 
-    def test_every_page_that_uses_ai_warns_first(self):
+    def test_every_page_that_uses_ai_says_so(self):
         for path in ROOT.glob("views/*.py"):
             source = path.read_text(encoding="utf-8")
             sends = re.search(
                 r"\b(review_resume|extract_resume|compare_job|recheck_requirements|"
-                r"draft_application|check_job)\(",
+                r"draft_application|check_job|find_startups|draft_cold_email)\(",
                 source,
             )
             if sends:
                 with self.subTest(page=path.name):
-                    self.assertIn("st.warning(AI_WARNING", source)
+                    self.assertIn("st.caption(AI_NOTE)", source)
 
 
 class LimitTests(unittest.TestCase):
@@ -169,21 +169,50 @@ class LimitTests(unittest.TestCase):
             with self.assertRaisesRegex(limits.LimitError, "All"):
                 limits.use_ai("c")
 
-    def test_problems_are_explained(self):
-        def failing(code):
-            client = MagicMock()
-            client.models.generate_content.side_effect = ai.errors.APIError(code, {})
-            return client
-
+    def ask(self, *outcomes):
+        """Ask once. Return the answer or error, and the models that were tried."""
         with (
             patch("services.ai.get_secret", return_value="key"),
             patch("services.ai.current_user", return_value={"id": "t"}),
+            patch("services.ai.use_ai") as counted,
             patch("services.ai.genai.Client") as gemini,
+            self.assertLogs("services.ai") as logs,
         ):
-            for code, words in ((429, "limit"), (404, "settings.py"), (500, "later")):
-                gemini.return_value = failing(code)
-                with self.subTest(code=code), self.assertRaisesRegex(ai.AIError, words):
-                    ai.check_gemini()
+            ai.log.warning("start")  # assertLogs needs at least one line.
+            generate = gemini.return_value.models.generate_content
+            generate.side_effect = outcomes
+            try:
+                answer = ai.review_resume("my private resume", "job")
+            except ai.AIError as error:
+                answer = str(error)
+        counted.assert_called_once()
+        self.assertNotIn("private", str(logs.output))
+        return answer, [call.kwargs["model"] for call in generate.call_args_list]
+
+    def test_busy_models_are_skipped(self):
+        first, second, third = ai.GEMINI_MODELS[:3]
+        good = MagicMock(text="ready")
+        busy = [ai.errors.APIError(code, {}) for code in (503, 429)]
+        ai._resting.clear()
+        self.assertEqual(self.ask(*busy, good), ("ready", [first, second, third]))
+        self.assertEqual(self.ask(good), ("ready", [third]))  # Still resting
+        ai._resting.clear()
+        slow = ai.httpx2.ReadTimeout("slow")
+        self.assertEqual(self.ask(slow, MagicMock(text=""), good)[1], [first, second, third])
+        ai._resting.clear()
+        self.assertEqual(self.ask(good), ("ready", [first]))
+
+    def test_problems_are_explained(self):
+        ai._resting.clear()
+        busy = [ai.errors.APIError(503, {})] * len(ai.GEMINI_MODELS)
+        for _ in range(2):  # When all are resting, they are still tried.
+            answer, tried = self.ask(*busy)
+            self.assertIn("very busy", answer)
+            self.assertEqual(tried, ai.GEMINI_MODELS)
+        ai._resting.clear()
+        answer, tried = self.ask(ai.errors.APIError(403, {}))
+        self.assertIn("GEMINI_API_KEY", answer)
+        self.assertEqual(len(tried), 1)  # Another model would not help.
 
     def test_bad_supabase_details_are_explained(self):
         for url in ("not a url", "https://"):

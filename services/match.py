@@ -1,5 +1,7 @@
 """Scores a resume match. Plain arithmetic: no AI is used in this file."""
 
+from services.details import extra_lines
+
 # Points for each group. They add up to 100.
 WEIGHTS = {
     "required_skills": 50,
@@ -28,6 +30,7 @@ def profile_lines(items: list[dict]) -> list[str]:
     lines = []
     for item in items:
         lines.append(f"{item['category'].capitalize()}: {item['title']}")
+        lines += extra_lines(item)
         lines += split_lines(item["details"])
     return lines
 

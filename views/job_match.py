@@ -13,12 +13,12 @@ from services.ai import AIError, compare_job
 from services.database import DatabaseError, save_match
 from services.match import attach_evidence
 from services.pdf import PDFError
-from settings import AI_WARNING, MAX_JOB_CHARS, MIN_JOB_CHARS
+from settings import AI_NOTE, MAX_JOB_CHARS, MIN_JOB_CHARS
 
 st.title("Resume match")
 st.write("See which of a job's requirements your resume shows, and which it doesn't.")
 require_sign_in()
-st.warning(AI_WARNING, title="Before you compare")
+st.caption(AI_NOTE)
 
 source = pick_source()
 
@@ -68,7 +68,7 @@ show_learning_plan(match["requirements"], match["id"])
 st.header("Track your progress")
 if match["saved"]:
     st.success("Saved. Match again whenever you have something new to show.")
-    st.page_link("views/progress.py", label="Open my progress", icon="📈")
+    st.page_link("views/progress.py", label="Open my progress", icon=":material/trending_up:")
 else:
     st.write(
         "Save the requirements, results and supporting lines so you can match again "

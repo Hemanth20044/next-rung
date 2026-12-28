@@ -29,7 +29,7 @@ from services.jobs import (
 from services.match import score_match
 from settings import (
     AI_JOBS_PER_DAY,
-    AI_WARNING,
+    AI_NOTE,
     GREENHOUSE_BOARDS,
     JOBS_CACHE_HOURS,
     JSEARCH_CACHE_HOURS,
@@ -194,7 +194,7 @@ if checks_ready and lines:
     with st.container(border=True):
         st.subheader("AI resume match")
         if batch:
-            st.warning(AI_WARNING, title="Before you check")
+            st.caption(AI_NOTE)
             many = "s" if len(batch) != 1 else ""
             if st.button(f"Check the top {len(batch)} job{many} with AI"):
                 bar = st.progress(0.0, "Checking...")

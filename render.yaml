@@ -1,0 +1,21 @@
+# Tells https://render.com how to run the app on its free plan.
+# Real keys are typed into Render's dashboard, never into this file.
+services:
+  - type: web
+    name: next-rung
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m streamlit run app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true --browser.gatherUsageStats false
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false
+      - key: JSEARCH_API_KEY
+        sync: false

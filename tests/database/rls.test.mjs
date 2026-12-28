@@ -76,6 +76,13 @@ for (const t of Object.keys(rows)) {
 }
 const changed = "update applications set notes = 'x' where user_id = ";
 check("A cannot edit B's application", await as("authenticated", A, `${changed}'${B}'`), 0);
+const site = "update profile_items set live_url = 'https://a.com' where user_id = ";
+check("A adds a link to A's project", await as("authenticated", A, `${site}'${A}'`), 1);
+check("A cannot add a link to B's", await as("authenticated", A, `${site}'${B}'`), 0);
+check("titles cannot be changed", await as("authenticated", A, "update profile_items set title = 'y'"), DENIED);
+for (const change of ["live_url = 'javascript:x'", "start_date = '2024-13'", "start_date = 'present'"]) {
+  check(`refused: ${change}`, await as("authenticated", A, `update profile_items set ${change}`), "23514");
+}
 const link = "insert into proof_items (kind, title, url) values ('link', 'x', 'javascript:x')";
 check("unsafe links are refused", await as("authenticated", A, link), "23514");
 

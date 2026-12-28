@@ -4,6 +4,7 @@ import streamlit as st
 
 from services.ai import AIError, make_learning_plan
 from services.database import MissingTableError, current_user, list_items, list_proof
+from services.details import EXTRAS, HINTS, MAX_URL
 from services.match import (
     GROUP_NAMES,
     WEIGHTS,
@@ -27,9 +28,26 @@ def require_sign_in() -> None:
     if current_user():
         return
     st.info("Sign in to use this with your own resume. The sample needs no account.")
-    st.page_link("views/account.py", label="Sign in or create an account", icon="🔑")
-    st.page_link("views/demo.py", label="Try a sample", icon="🧪")
+    st.page_link("views/account.py", label="Sign in or create an account", icon=":material/key:")
+    st.page_link("views/demo.py", label="Try a sample", icon=":material/science:")
     st.stop()
+
+
+def extra_boxes(category: str, current: dict, key: str) -> dict:
+    """Draw the link or date boxes for one item and return what was typed."""
+    boxes = EXTRAS.get(category, {})
+    if not boxes:
+        return {}
+    typed = {}
+    for column, (field, label) in zip(st.columns(len(boxes)), boxes.items(), strict=True):
+        typed[field] = column.text_input(
+            f"{label} (optional)",
+            current.get(field) or "",
+            max_chars=MAX_URL,
+            placeholder=HINTS[field],
+            key=f"{field}-{key}",
+        )
+    return typed
 
 
 def pick_source() -> str:
@@ -139,7 +157,7 @@ def show_learning_plan(requirements: list[dict], match_id: str) -> None:
 
     show_plans(plans[match_id])
     st.caption("AI wrote this plan, so check it. It is not saved when you sign out.")
-    st.page_link("views/proof.py", label="Finished something? Add it", icon="📎")
+    st.page_link("views/proof.py", label="Finished something? Add it", icon=":material/attach_file:")
 
 
 def show_plans(plans: list[dict]) -> None:

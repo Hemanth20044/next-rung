@@ -10,7 +10,8 @@ st.markdown(
     """
 - **Your account:** your email address and a scrambled form of your password, kept by
   Supabase, the database service.
-- **What you choose to save:** profile items you tick, proof you add, matches you save,
+- **What you choose to save:** profile items you tick, with their links
+  and dates, proof you add, matches you save,
   applications you track and drafts you approve.
 - **AI job checks:** the requirements found in a job and the resume lines that support
   them. These are saved by themselves when you ask for a check, so it is not repeated,
@@ -34,12 +35,13 @@ st.markdown(
     """
 - **Google Gemini** gets the resume, job and proof text when you press an AI button. On
   the free tier, Google may use that text and the replies to improve its products, and
-  people may review them.
+  people may review them. This includes the links and dates on your profile.
 - **JSearch** gets your search words, place and country when you search popular sites.
 - **Greenhouse and Lever** are only asked for a company's job list.
+- **The startup directory** is only asked for its public lists, never about you.
 - **Websites you link to** are opened by the app to check that they work.
-- **The hosting company** runs the app and keeps its own technical logs. Streamlit
-  Community Cloud, if used, is in the United States.
+- **The hosting company** runs the app and keeps its own technical logs. Render,
+  if used, runs it in the United States unless another region was chosen.
 
 The app has no adverts and does not sell your information.
 """
@@ -64,4 +66,4 @@ else:
 
 if SOURCE_URL:
     st.link_button("Read the source code", SOURCE_URL)
-st.page_link("views/account.py", label="Go to Account", icon="🔑")
+st.page_link("views/account.py", label="Go to Account", icon=":material/key:")

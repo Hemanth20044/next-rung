@@ -8,7 +8,7 @@ A free career helper. It compares your resume with a job, shows the line that su
 each match, plans what to learn, finds jobs and tracks your applications.
 
 Built with Python, Streamlit, Supabase, Gemini and PyMuPDF. To put it online, see
-[Deploy](#deploy-to-streamlit-community-cloud).
+[Deploy](#deploy-to-render).
 
 ## How it works
 
@@ -19,6 +19,7 @@ Built with Python, Streamlit, Supabase, Gemini and PyMuPDF. To put it online, se
   read a row, so a mistake in the app's pages cannot show it to another user.
 - **Drafts cannot invent facts unnoticed.** A second AI request checks every claim, code
   flags unknown numbers, and flagged text cannot be approved (`services/drafts.py`).
+- **A busy AI model is skipped.** The app moves to the next one in `settings.py` by itself.
 - **Free limits are protected.** Real AI needs sign-in, results are reused, and there are
   limits per person and per day (`services/limits.py`).
 - **Tests try to break it.** They check the scoring rules, and act as a second user trying
@@ -50,6 +51,7 @@ Next, create the database tables. In Supabase open **SQL Editor**, then paste in
 3. `database/03_applications.sql`
 4. `database/04_job_checks.sql`
 5. `database/05_account_safety.sql`
+6. `database/06_links_and_dates.sql`
 
 To stay free, do not turn on billing in either service.
 
@@ -59,7 +61,7 @@ To stay free, do not turn on billing in either service.
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-Your browser opens http://localhost:8501. Go to **Setup check** first.
+Your browser opens http://localhost:8501.
 Press `Ctrl+C` in PowerShell to stop.
 
 ## Sign-in emails
@@ -77,10 +79,18 @@ For **Forgot password** to work, add these under **Authentication > URL Configur
 Redirect URLs** (use your own app address in the second):
 
 - `http://localhost:8501/**`
-- `https://your-app.streamlit.app/**`
+- `https://your-app.onrender.com/**`
 
 Reset links last an hour and stop working if the app restarts. Refreshing the browser
 signs you out.
+
+## Project links and experience dates
+
+**Build my profile** also picks up each project's live link and GitHub link, including
+links hidden behind words in the PDF, and the start and end of each job. The app drops
+any link or year that is not in the resume. Add or correct them there, or later on
+**My profile**. The app works out how long each job lasted, counting the first and last
+month. If you give only years, it shows them without a length.
 
 ## Resume match
 
@@ -131,6 +141,20 @@ Jobs are ranked by how many of your saved skills the advert mentions, which uses
 AI. You can then have the top few checked by AI. `settings.py` holds the limits (5
 per click, 20 per day) and how long searches are remembered (6 hours).
 
+## Find startups
+
+Suggests startups to write to, even if they have not advertised a job. They come from
+[a free daily copy](https://github.com/yc-oss/api) of Y Combinator's public directory,
+from last year's batches onwards, so no key is needed.
+
+Code ranks the list by the words it shares with your profile. AI then chooses up to 5
+of the best 30 and names the profile line behind each choice. It can only choose from
+the list, so it cannot invent a startup. **Write an email** makes a short cold email
+that goes through the same claim check as the other drafts.
+
+The app never looks up or guesses email addresses, and never sends anything. Most
+startups in the directory are in the United States, so other places have few.
+
 ## Tailored drafts
 
 Pick a saved job to draft resume bullets and an email from your profile and proof.
@@ -149,8 +173,7 @@ as overdue unless the application is finished. **Step done** clears the deadline
 | Message | What to do |
 | --- | --- |
 | Part of the database is missing | Run the database script you have not run yet |
-| Gemini's free limit was reached | Wait a minute. If it continues, try tomorrow |
-| Gemini is having trouble | Wait, or change `GEMINI_MODEL` in `settings.py` |
+| The AI is very busy right now | Every model in `GEMINI_MODELS` was busy or over its limit. Wait a minute. If it continues, try tomorrow |
 | You have made a lot of AI requests | The app's own limit. Change it in `settings.py` |
 | No text found in a PDF | It is a scanned picture. Export it again from Word or Docs |
 | Could not reach your project | Free Supabase projects pause after 7 quiet days. Resume it in the dashboard |
@@ -158,13 +181,15 @@ as overdue unless the application is finished. **Step done** clears the deadline
 ## Folders
 
 - `app.py` : starts the app and lists the pages
-- `settings.py` : app name, Gemini model, limits, privacy contact
+- `settings.py` : app name, Gemini models, limits, privacy contact
 - `sample.py` : the invented person and job
 - `views/` : what each page shows
 - `components.py` : pieces of screen that several pages share
 - `services/` : code for PDFs, Gemini, Supabase, jobs, scoring and limits
 - `database/` : the tables and their privacy rules (row level security)
 - `.streamlit/` : colours, and your private keys
+- `static/` : the logo
+- `render.yaml` : how Render runs the app
 - `tests/` : automatic checks
 
 ## Tests
@@ -176,7 +201,7 @@ no keys or internet:
 .\.venv\Scripts\python.exe -m unittest discover tests
 ```
 
-`test_scoring.py` checks the arithmetic, `test_privacy.py` checks that data stays
+`test_scoring.py` checks the arithmetic, `test_startups.py` checks links, dates and startups, `test_privacy.py` checks that data stays
 private, and `test_app.py` checks the pages.
 
 An optional test, which needs Node.js, runs the database scripts on a temporary
@@ -188,18 +213,31 @@ npm install
 npm test
 ```
 
-## Deploy to Streamlit Community Cloud
+## Deploy to Render
+
+[Render](https://render.com) runs the app free. After 15 quiet minutes it sleeps, then
+wakes by itself in about a minute when someone opens the link.
 
 1. **Put the code on GitHub.** Before uploading, check that
    `git status --ignored` lists `.streamlit/secrets.toml` under ignored files.
-2. Go to https://share.streamlit.io, sign in with GitHub and click **Create app**.
-3. Choose your repository, the `main` branch, and `app.py` as the file.
-4. Open **Advanced settings**. Choose Python **3.13**, and paste everything from your
-   own `.streamlit/secrets.toml` into **Secrets**. Click **Save**, then **Deploy**.
-5. In Supabase, under **Authentication > URL Configuration**, change **Site URL** to
-   your new `https://....streamlit.app` address, and add the same address followed by
-   `/**` to **Redirect URLs**.
-6. Open the app and try **Try a sample**, **Setup check**, then sign in.
+2. Sign in at https://dashboard.render.com with GitHub. Choose **New > Blueprint** and
+   pick this repository. Render reads the settings from `render.yaml`.
+3. Paste your own keys when asked. They are the same ones as in
+   `.streamlit/secrets.toml`, without the quotation marks. Leave `JSEARCH_API_KEY`
+   empty if you do not use it.
+4. When it is live, copy your `https://....onrender.com` address. In Supabase, under
+   **Authentication > URL Configuration**, make it the **Site URL**, and add the same
+   address followed by `/**` to **Redirect URLs**.
+5. Open the app and try **Try a sample**, then sign in.
+
+**To stop it sleeping,** make a free monitor at a site such as https://uptimerobot.com
+that opens `https://your-app.onrender.com/_stcore/health` every 10 minutes. Render gives
+750 free hours a month and a full month is at most 744, so this covers one app only.
+Render can still restart free apps at any time.
+
+**Supabase pauses too,** after about 7 days with little use, and the monitor above does
+not prevent that. It emails you a week before. Open the app and sign in, or resume the
+project in its dashboard.
 
 Before inviting other people:
 
@@ -210,7 +248,7 @@ Before inviting other people:
 - Keep email confirmation on.
 
 To update the app, push to GitHub. It redeploys by itself. To change keys, use
-**Settings > Secrets** in Streamlit, not GitHub.
+**Environment** in Render, not GitHub.
 
 ## Privacy
 

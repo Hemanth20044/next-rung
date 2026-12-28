@@ -5,6 +5,9 @@ import pymupdf
 from settings import MAX_PDF_PAGES
 
 
+MAX_LINKS = 50
+
+
 class PDFError(Exception):
     """A PDF problem, explained in words the user can act on."""
 
@@ -26,3 +29,25 @@ def read_pdf(data: bytes) -> str:
             "Export it again from Word or Google Docs."
         )
     return text
+
+
+def read_links(data: bytes) -> list[str]:
+    """Return the web links behind the words, each after the line it sits on.
+
+    Resumes often show only "GitHub" or "Live", with the address hidden behind it.
+    """
+    found = {}
+    try:
+        with pymupdf.open(stream=data, filetype="pdf") as document:
+            for page in document:
+                for link in page.get_links():
+                    url = link.get("uri") or ""
+                    if not url.lower().startswith(("https://", "http://")):
+                        continue
+                    area = link["from"]
+                    row = (page.rect.x0, area.y0, page.rect.x1, area.y1)
+                    words = " ".join(page.get_textbox(row).split())
+                    found.setdefault(f"{words[:150]} -> {url}")
+    except (RuntimeError, ValueError):
+        return []  # The links are a bonus. The text is read separately.
+    return list(found)[:MAX_LINKS]

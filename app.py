@@ -6,7 +6,8 @@ from services.database import DatabaseError, current_user
 from services.password_reset import open_link
 from settings import APP_NAME, SOURCE_URL
 
-st.set_page_config(page_title=APP_NAME, page_icon="🪜")
+st.set_page_config(page_title=APP_NAME, page_icon="static/icon.svg")
+st.logo("static/logo.svg", size="large", icon_image="static/icon.svg")
 
 # Someone arriving from a password reset email. The link is removed from the
 # address bar straight away, and works only once.
@@ -28,29 +29,29 @@ if "recovery" in st.session_state:
 signed_in = current_user() is not None
 
 start = [
-    st.Page("views/home.py", title="Home", icon="🏠", default=True),
-    st.Page("views/demo.py", title="Try a sample", icon="🧪"),
-    st.Page("views/account.py", title="Account", icon="🔑"),
+    st.Page("views/home.py", title="Home", icon=":material/home:", default=True),
+    st.Page("views/demo.py", title="Try a sample", icon=":material/science:"),
+    st.Page("views/account.py", title="Account", icon=":material/key:"),
 ]
 about_me = [
-    st.Page("views/import_resume.py", title="Build my profile", icon="📥"),
-    st.Page("views/profile.py", title="My profile", icon="👤"),
-    st.Page("views/proof.py", title="My proof", icon="📎"),
+    st.Page("views/import_resume.py", title="Build my profile", icon=":material/person_add:"),
+    st.Page("views/profile.py", title="My profile", icon=":material/person:"),
+    st.Page("views/proof.py", title="My proof", icon=":material/attach_file:"),
 ]
 jobs = [
-    st.Page("views/find_jobs.py", title="Find jobs", icon="🔎"),
-    st.Page("views/job_match.py", title="Resume match", icon="🎯"),
-    st.Page("views/resume.py", title="Resume notes", icon="📄"),
+    st.Page("views/find_jobs.py", title="Find jobs", icon=":material/search:"),
+    st.Page("views/job_match.py", title="Resume match", icon=":material/target:"),
+    st.Page("views/resume.py", title="Resume notes", icon=":material/description:"),
 ]
 if signed_in:
     jobs += [
-        st.Page("views/progress.py", title="My progress", icon="📈"),
-        st.Page("views/drafts.py", title="Tailored drafts", icon="✍️"),
-        st.Page("views/tracker.py", title="Application tracker", icon="🗂️"),
+        st.Page("views/progress.py", title="My progress", icon=":material/trending_up:"),
+        st.Page("views/startups.py", title="Find startups", icon=":material/rocket_launch:"),
+        st.Page("views/drafts.py", title="Tailored drafts", icon=":material/edit_note:"),
+        st.Page("views/tracker.py", title="Application tracker", icon=":material/view_kanban:"),
     ]
 help_pages = [
-    st.Page("views/privacy.py", title="Privacy", icon="🔒"),
-    st.Page("views/setup_check.py", title="Setup check", icon="🔧"),
+    st.Page("views/privacy.py", title="Privacy", icon=":material/lock:"),
 ]
 
 menu = {"": start}
@@ -59,7 +60,7 @@ if signed_in:
 menu["Jobs"] = jobs
 menu["Help"] = help_pages
 
-page = st.navigation(menu)
+page = st.navigation(menu, expanded=True)
 if SOURCE_URL:
     st.sidebar.link_button("Source code", SOURCE_URL)
 page.run()

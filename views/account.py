@@ -42,7 +42,7 @@ if not user:
             "Email me a reset link" if choice == FORGOT else choice, type="primary"
         )
 
-    st.page_link("views/privacy.py", label="Read the privacy page first", icon="🔒")
+    st.page_link("views/privacy.py", label="Read the privacy page first", icon=":material/lock:")
 
     if submitted:
         email = email.strip()
@@ -90,7 +90,7 @@ with st.form("delete", clear_on_submit=True):
         else:
             try:
                 count = delete_all_items()
-                for name in ("draft", "match", "plans", "tailored"):
+                for name in ("draft", "match", "plans", "startups", "tailored"):
                     st.session_state.pop(name, None)
                 st.success(f"Done. Saved items deleted: {count}.")
             except DatabaseError as error:

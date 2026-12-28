@@ -12,7 +12,7 @@ from services.ai import AIError, recheck_requirements
 from services.database import DatabaseError, delete_job, list_matches, save_match
 from services.match import attach_evidence, changes, score_match
 from services.pdf import PDFError
-from settings import AI_WARNING
+from settings import AI_NOTE
 
 
 def remove(job_id: str) -> None:
@@ -34,7 +34,7 @@ except DatabaseError as error:
 
 if not matches:
     st.write("Save a match first. Then you can match again here and compare scores.")
-    st.page_link("views/job_match.py", label="Compare my resume with a job", icon="🎯")
+    st.page_link("views/job_match.py", label="Compare my resume with a job", icon=":material/target:")
     st.stop()
 
 jobs = {}
@@ -88,7 +88,7 @@ st.write(
     "This checks the same requirements against your resume and proof as they are now, "
     "then saves the new result."
 )
-st.warning(AI_WARNING, title="Before you match")
+st.caption(AI_NOTE)
 source = pick_source()
 with st.form("again"):
     upload = None

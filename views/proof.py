@@ -46,7 +46,7 @@ def recheck(item_id: str, url: str) -> None:
 
 st.title("My proof")
 st.write("Add things you have made or earned. They count the next time you match.")
-st.info(
+st.caption(
     "**My claim** means you told the app about it. **Link works** means the app "
     "opened the link on the date shown. Neither one shows that the work is yours or "
     "that the claim is true."

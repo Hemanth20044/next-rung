@@ -1,21 +1,32 @@
 """Settings you can safely change. Private keys do NOT belong here."""
 
+import os
+
 import streamlit as st
 
 APP_NAME = "Next Rung"
 TAGLINE = "Find the next step in your career, and get ready to take it."
 
-# To switch models, change this one line. Models with a free tier are listed at:
+# The app uses the first model, and moves down the list by itself when one is busy.
+# Fastest first. Models with a free tier are listed at:
 # https://aistudio.google.com/docs/pricing
-GEMINI_MODEL = "gemini-3.5-flash-lite"
+GEMINI_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash",
+    "gemini-3.8-flash",
+]
 # Longer resumes are cut to this many characters to save free quota.
 MAX_RESUME_CHARS = 20_000
 MAX_JOB_CHARS = 15_000
 MIN_JOB_CHARS = 80  # Shorter adverts are refused before using any AI
 MAX_PDF_PAGES = 20
 
-# Give up on a Gemini reply after this many seconds.
-GEMINI_TIMEOUT_SECONDS = 60
+# Give up on one model after this many seconds, and on all of them after the second.
+GEMINI_TIMEOUT_SECONDS = 45
+GEMINI_TOTAL_SECONDS = 100
+BUSY_MODEL_REST_SECONDS = 60  # How long a busy model is skipped
 
 # Job search. Boards listed here are filled in for you; change them freely.
 GREENHOUSE_BOARDS = ["duolingo", "figma"]
@@ -26,6 +37,11 @@ JSEARCH_CACHE_HOURS = 24  # Longer, because the free plan is 200 requests a mont
 # Each AI job check uses one Gemini request.
 AI_JOBS_PER_CLICK = 5
 AI_JOBS_PER_DAY = 20
+
+# Startup search. Each search uses one Gemini request, and each email uses two.
+STARTUPS_CACHE_HOURS = 24
+STARTUPS_SHORTLIST = 30  # How many the AI chooses from
+STARTUPS_PER_SEARCH = 5
 
 # Limits on all AI requests, to protect your free allowance once others can sign in.
 AI_PER_PERSON_PER_HOUR = 40
@@ -38,15 +54,15 @@ MIN_PASSWORD = 8  # Set the same number in Supabase too
 WRONG_PASSWORDS = 5  # Then that account waits 15 minutes
 
 # Shown on the Privacy page, for example an email address you are happy to publish.
-PRIVACY_CONTACT = ""
+PRIVACY_CONTACT = "kuretihemanth@gmail.com"
 
 # Your public GitHub address. The AGPL licence asks for a link to the code.
 SOURCE_URL = "https://github.com/Hemanth20044/next-rung"
 
-AI_WARNING = (
-    "This app uses Gemini's free tier. Google may use the resume, job and proof text you send, and "
-    "the AI's replies, to improve its products, and people may review them. Remove "
-    "your phone number, address, ID numbers and anything confidential first."
+# Shown in small print wherever text is sent to Gemini.
+AI_NOTE = (
+    "Uses Google Gemini's free tier. Google may use the text you send to improve its "
+    "products, so leave out private details."
 )
 
 CATEGORIES = {
@@ -58,10 +74,15 @@ CATEGORIES = {
 
 
 def get_secret(name: str) -> str:
-    """Return a key from .streamlit/secrets.toml, or "" if it is not filled in."""
+    """Return a private key, or "" if it is not filled in.
+
+    On your computer keys come from .streamlit/secrets.toml. Hosts such as Render
+    pass them in as environment variables instead.
+    """
     try:
         value = str(st.secrets.get(name, "")).strip()
     except FileNotFoundError:
-        return ""
+        value = ""
+    value = value or os.environ.get(name, "").strip()
     is_placeholder = value.startswith("paste-") or "your-project-id" in value
     return "" if is_placeholder else value

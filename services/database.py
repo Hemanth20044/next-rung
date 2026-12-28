@@ -14,6 +14,7 @@ from postgrest import APIError
 from supabase import Client, ClientOptions, SupabaseException, create_client
 from supabase_auth.errors import AuthError, AuthRetryableError
 
+from services.details import EXTRA_FIELDS
 from services.limits import LimitError, limiters, scrambled
 from settings import get_secret
 
@@ -77,23 +78,6 @@ def _credentials() -> tuple[str, str]:
             "Use the publishable key instead."
         )
     return url, key
-
-
-def check_supabase() -> None:
-    url, key = _credentials()
-    try:
-        response = httpx.get(
-            f"{url}/auth/v1/settings", headers={"apikey": key}, timeout=15
-        )
-    except (httpx.HTTPError, httpx.InvalidURL) as error:
-        raise DatabaseError(
-            "Could not reach your project. Check SUPABASE_URL, and that the "
-            "project is not paused in the Supabase dashboard."
-        ) from error
-    if response.status_code in (401, 403):
-        raise DatabaseError("The key was rejected. Check SUPABASE_KEY.")
-    if response.status_code != 200:
-        raise DatabaseError(f"Unexpected reply (code {response.status_code}).")
 
 
 # --- Sign-in -----------------------------------------------------------------
@@ -199,7 +183,7 @@ def _run(query) -> list[dict]:
             raise DatabaseError(
                 "You have reached the storage limit. Remove something first."
             ) from error
-        if error.code in ("PGRST202", "PGRST205", "42P01"):
+        if error.code in ("PGRST202", "PGRST204", "PGRST205", "42P01", "42703"):
             raise MissingTableError(
                 "Part of the database is missing. In Supabase's SQL Editor, run the script from the "
                 "database folder that you have not run yet."
@@ -219,16 +203,32 @@ def _run(query) -> list[dict]:
 
 def list_items() -> list[dict]:
     client = _signed_in_client()
-    return _run(
-        client.table(TABLE).select("id, category, title, details").order("created_at")
-    )
+    fields = "id, category, title, details"
+    try:
+        extended = ", ".join([fields, *EXTRA_FIELDS])
+        return _run(client.table(TABLE).select(extended).order("created_at"))
+    except MissingTableError:
+        # Script 06 has not been run yet, so there are no links or dates to read.
+        return _run(client.table(TABLE).select(fields).order("created_at"))
 
 
 def save_items(items: list[dict]) -> int:
     client = _signed_in_client()
-    # Only these three fields are sent. The database adds the owner itself.
-    rows = [{name: item[name] for name in ("category", "title", "details")} for item in items]
+    # Only these fields are sent. The database adds the owner itself.
+    extras = [name for name in EXTRA_FIELDS if any(item.get(name) for item in items)]
+    rows = [
+        {name: item[name] for name in ("category", "title", "details")}
+        | {name: item.get(name) or None for name in extras}
+        for item in items
+    ]
     return len(_run(client.table(TABLE).insert(rows)))
+
+
+def update_extras(item_id: str, values: dict) -> None:
+    """Change an item's links or dates. Nothing else about it can be changed."""
+    client = _signed_in_client()
+    change = {name: values[name] or None for name in EXTRA_FIELDS if name in values}
+    _run(client.table(TABLE).update(change).eq("id", item_id))
 
 
 def delete_item(item_id: str) -> None:

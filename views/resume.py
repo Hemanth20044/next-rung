@@ -3,11 +3,11 @@ import streamlit as st
 from components import require_sign_in
 from services.ai import AIError, review_resume
 from services.pdf import PDFError, read_pdf
-from settings import AI_WARNING
+from settings import AI_NOTE
 
 st.title("Resume notes")
 require_sign_in()
-st.warning(AI_WARNING, title="Before you upload")
+st.caption(AI_NOTE)
 
 role = st.text_input("Job you want", placeholder="Junior data analyst", max_chars=100)
 upload = st.file_uploader("Your resume (PDF, up to 5 MB)", type="pdf")

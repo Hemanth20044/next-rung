@@ -7,12 +7,12 @@ from datetime import UTC, datetime
 from services.ai import compare_job
 from services.database import save_job_check
 from services.match import attach_evidence
-from settings import AI_JOBS_PER_CLICK, AI_JOBS_PER_DAY, GEMINI_MODEL
+from settings import AI_JOBS_PER_CLICK, AI_JOBS_PER_DAY, GEMINI_MODELS
 
 
 def fingerprint(job: dict, lines: list[str]) -> str:
-    """The same advert, profile and model always give the same fingerprint."""
-    content = json.dumps([GEMINI_MODEL, job["title"], job["location"], job["text"], lines])
+    """The same advert, profile and main model always give the same fingerprint."""
+    content = json.dumps([GEMINI_MODELS[0], job["title"], job["location"], job["text"], lines])
     return hashlib.sha256(content.encode()).hexdigest()
 
 

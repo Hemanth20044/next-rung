@@ -51,7 +51,7 @@ class PDFTests(unittest.TestCase):
 
 class PageTests(unittest.TestCase):
     def test_pages_open(self):
-        for view in (None, "views/account.py", "views/demo.py", "views/privacy.py", "views/find_jobs.py", "views/job_match.py", "views/resume.py", "views/setup_check.py"):
+        for view in (None, "views/account.py", "views/demo.py", "views/privacy.py", "views/find_jobs.py", "views/job_match.py", "views/resume.py"):
             with self.subTest(view=view):
                 app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
                 if view:
@@ -64,10 +64,10 @@ class PageTests(unittest.TestCase):
             patch("services.ai.get_secret", return_value=""),
             patch("services.database.get_secret", return_value=""),
         ):
-            app = ProfileTests.open_page(self, "views/setup_check.py")
-            app.button[0].click().run()
-        self.assertFalse(app.exception)
-        self.assertEqual(len(app.error), 2)
+            with self.assertRaisesRegex(ai.AIError, "GEMINI_API_KEY"):
+                ai.review_resume("text", "job")
+            with self.assertRaisesRegex(database.DatabaseError, "SUPABASE_URL"):
+                database.sign_in("a@example.com", "password")
 
 
 ADVERT = "We need someone who knows Python and can drive. " * 3
@@ -107,7 +107,7 @@ class ProfileTests(unittest.TestCase):
             patch("services.database.save_items") as save,
         ):
             app = self.open_page("views/import_resume.py")
-            self.assertIn("Google may use", app.warning[0].value)
+            self.assertTrue(any("Google may use" in c.value for c in app.caption))
             app.file_uploader[0].upload("cv.pdf", make_pdf("My resume")).run()
             self.click(app, "Send to Gemini and read")
         self.assertEqual(app.session_state["draft"]["items"], ITEMS)
