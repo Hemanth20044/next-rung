@@ -10,7 +10,7 @@ from services.database import (
     sign_up,
 )
 from services.password_reset import send_link
-from settings import MIN_PASSWORD
+from settings import MIN_PASSWORD, STAY_SIGNED_IN_DAYS
 
 SIGN_IN, CREATE, FORGOT = "Sign in", "Create account", "Forgot password"
 
@@ -38,6 +38,11 @@ if not user:
                 autocomplete="current-password" if choice == SIGN_IN else "new-password",
                 help=f"For a new account, use at least {MIN_PASSWORD} characters.",
             )
+        keep = choice != FORGOT and st.checkbox(
+            "Keep me signed in on this device",
+            help=f"For {STAY_SIGNED_IN_DAYS} days. Leave this off on a shared computer. "
+            "Without it, you stay signed in until you close the browser.",
+        )
         submitted = st.form_submit_button(
             "Email me a reset link" if choice == FORGOT else choice, type="primary"
         )
@@ -58,11 +63,11 @@ if not user:
             elif not password:
                 st.error("Enter your password.")
             elif choice == SIGN_IN:
-                sign_in(email, password)
+                sign_in(email, password, keep)
                 st.rerun()
             elif len(password) < MIN_PASSWORD:
                 st.error(f"Use at least {MIN_PASSWORD} characters for your password.")
-            elif sign_up(email, password):
+            elif sign_up(email, password, keep):
                 st.rerun()
             else:
                 st.success(

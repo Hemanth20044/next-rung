@@ -51,6 +51,7 @@ LINK_CHECKS_PER_HOUR = 30
 
 # Sign-in
 MIN_PASSWORD = 8  # Set the same number in Supabase too
+STAY_SIGNED_IN_DAYS = 30  # For people who tick "Keep me signed in"
 WRONG_PASSWORDS = 5  # Then that account waits 15 minutes
 
 # Shown on the Privacy page, for example an email address you are happy to publish.

@@ -1,8 +1,9 @@
-"""Start here. Run with: python -m streamlit run app.py"""
+"""The menu and pages. Start the app with server.py, which runs this file."""
 
 import streamlit as st
 
-from services.database import DatabaseError, current_user
+from services import stay
+from services.database import DatabaseError, current_user, restore_login
 from services.password_reset import open_link
 from settings import APP_NAME, SOURCE_URL
 
@@ -26,6 +27,8 @@ if "recovery" in st.session_state:
     st.navigation([st.Page("views/new_password.py", title="New password")]).run()
     st.stop()
 
+restore_login()
+stay.sync()
 signed_in = current_user() is not None
 
 start = [

@@ -17,6 +17,10 @@ st.markdown(
   them. These are saved by themselves when you ask for a check, so it is not repeated,
   and removed after about 30 days if you keep using checks.
 
+- **One login cookie in your browser,** which only keeps you signed in when the page
+  reloads. It goes when you sign out or close the browser, or after 30 days if you
+  ticked **Keep me signed in**. It is not used for tracking.
+
 Your PDF is never saved. The app reads it in memory and sends its text to Gemini.
 """
 )

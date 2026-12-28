@@ -58,7 +58,7 @@ To stay free, do not turn on billing in either service.
 ## Run
 
 ```powershell
-.\.venv\Scripts\python.exe -m streamlit run app.py
+.\.venv\Scripts\python.exe -m streamlit run server.py
 ```
 
 Your browser opens http://localhost:8501.
@@ -81,8 +81,15 @@ Redirect URLs** (use your own app address in the second):
 - `http://localhost:8501/**`
 - `https://your-app.onrender.com/**`
 
-Reset links last an hour and stop working if the app restarts. Refreshing the browser
-signs you out.
+Reset links last an hour and stop working if the app restarts.
+
+## Staying signed in
+
+Refreshing the page keeps you signed in until you close the browser, or for 30 days if
+you tick **Keep me signed in on this device**. The login is kept in a cookie that page
+scripts cannot read, and signing out cancels it (`services/stay.py`). This needs the
+app to be started with `server.py`, as shown above. Text you have not saved is still
+lost on a refresh.
 
 ## Project links and experience dates
 
@@ -180,7 +187,8 @@ as overdue unless the application is finished. **Step done** clears the deadline
 
 ## Folders
 
-- `app.py` : starts the app and lists the pages
+- `server.py` : starts the app
+- `app.py` : lists the pages
 - `settings.py` : app name, Gemini models, limits, privacy contact
 - `sample.py` : the invented person and job
 - `views/` : what each page shows

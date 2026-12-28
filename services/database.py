@@ -1,7 +1,8 @@
 """Talks to Supabase: sign-in and saved profile items.
 
-Each browser session keeps its own client in st.session_state. Never put the
-client in st.cache_resource or a global variable: people would share a login.
+Each browser session keeps its own client in st.session_state. Never share clients
+between people. services/stay.py is the one place that looks a client up again, and
+only for someone who has that login's secret cookie.
 """
 
 import base64
@@ -14,6 +15,7 @@ from postgrest import APIError
 from supabase import Client, ClientOptions, SupabaseException, create_client
 from supabase_auth.errors import AuthError, AuthRetryableError
 
+from services import stay
 from services.details import EXTRA_FIELDS
 from services.limits import LimitError, limiters, scrambled
 from settings import get_secret
@@ -101,8 +103,25 @@ def _auth_problem(error: AuthError) -> DatabaseError:
     )
 
 
-def _remember(client: Client, user) -> None:
+def _forget() -> None:
+    """Empty this browser session and remove its login cookie."""
+    if client := st.session_state.get("db_client"):
+        stay.forget(client)
     st.session_state.clear()
+    st.session_state.cookie_read = st.session_state.cookie_clear = True
+
+
+def restore_login() -> None:
+    """Sign someone back in after a reload, if their browser has a login cookie."""
+    try:
+        stay.restore(_new_client)
+    except DatabaseError:
+        pass  # Keys are missing. The Account page explains that.
+
+
+def _remember(client: Client, user, keep: bool = False) -> None:
+    _forget()
+    st.session_state.keep = keep
     st.session_state.db_client = client
     st.session_state.user = {"id": user.id, "email": user.email}
 
@@ -127,11 +146,11 @@ def _check_password(email: str, password: str):
     return client, result.user
 
 
-def sign_in(email: str, password: str) -> None:
-    _remember(*_check_password(email, password))
+def sign_in(email: str, password: str, keep: bool = False) -> None:
+    _remember(*_check_password(email, password), keep)
 
 
-def sign_up(email: str, password: str) -> bool:
+def sign_up(email: str, password: str, keep: bool = False) -> bool:
     """Create an account. Returns True if signed in, False if email is pending."""
     client = _new_client()
     try:
@@ -140,7 +159,7 @@ def sign_up(email: str, password: str) -> bool:
         raise _auth_problem(error) from error
     if result.session is None:
         return False
-    _remember(client, result.user)
+    _remember(client, result.user, keep)
     return True
 
 
@@ -151,7 +170,7 @@ def current_user() -> dict | None:
 def sign_out() -> None:
     """Forget everything held for this browser session."""
     client = st.session_state.get("db_client")
-    st.session_state.clear()
+    _forget()
     if client:
         try:
             client.auth.sign_out({"scope": "local"})
@@ -254,7 +273,7 @@ def delete_account(password: str) -> None:
     client = _signed_in_client()
     _check_password(current_user()["email"], password)
     _run(client.rpc("delete_my_account"))
-    st.session_state.clear()
+    _forget()
 
 
 # --- Proof: projects, links and certificates ---------------------------------
