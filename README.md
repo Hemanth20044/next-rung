@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/Hemanth20044/next-rung/actions/workflows/tests.yml/badge.svg)](https://github.com/Hemanth20044/next-rung/actions/workflows/tests.yml)
 
-**Live app: https://next-rung.streamlit.app** (choose **Try a sample**, no account needed)
+**Live app: https://next-rung-mhlu.onrender.com** (choose **Try a sample**, no account needed)
 
 A free career helper. It compares your resume with a job, shows the line that supports
 each match, plans what to learn, finds jobs and tracks your applications.
