@@ -4,10 +4,7 @@ import logging
 import time
 from typing import Literal
 
-import httpx2  # The networking library google-genai uses
 import streamlit as st
-from google import genai
-from google.genai import errors
 from pydantic import BaseModel, ValidationError
 
 from services.database import current_user
@@ -139,6 +136,11 @@ def _resting() -> dict[str, float]:
 
 
 def _ask_model(key: str, model: str, prompt: str, config: dict | None, seconds: float) -> str:
+    # Loaded on first use: these are big, and most page loads never need them.
+    import httpx2  # The networking library google-genai uses
+    from google import genai
+    from google.genai import errors
+
     try:
         client = genai.Client(api_key=key, http_options={"timeout": int(seconds * 1000)})
         response = client.models.generate_content(model=model, contents=prompt, config=config)

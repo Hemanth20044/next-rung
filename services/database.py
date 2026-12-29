@@ -6,8 +6,13 @@ only for someone who has that login's secret cookie.
 """
 
 import base64
+import copy
+import functools
 import json
+import threading
+import time
 from datetime import UTC, datetime, timedelta
+from weakref import WeakKeyDictionary
 
 import httpx
 import streamlit as st
@@ -25,6 +30,8 @@ PROOF = "proof_items"
 MATCHES = "job_matches"
 APPLICATIONS = "applications"
 CHECKS = "job_checks"
+
+READ_SECONDS = 60  # How long saved things are remembered between clicks
 
 AUTH_MESSAGES = {
     "invalid_credentials": "That email and password do not match.",
@@ -220,6 +227,48 @@ def _run(query) -> list[dict]:
         raise DatabaseError("Could not reach Supabase. Try again in a moment.") from error
 
 
+# How many times each login has changed something. Tabs that share a login share this.
+_changes: WeakKeyDictionary = WeakKeyDictionary()
+_changes_lock = threading.Lock()
+
+
+def _change(client: Client, query) -> list[dict]:
+    """Run a query that changes something, so older reads are not used again."""
+    try:
+        return _run(query)
+    finally:  # Even after an error, because the change may still have been made.
+        with _changes_lock:
+            _changes[client] = _changes.get(client, 0) + 1
+
+
+def _remembered(read):
+    """Keep a read for a short time, because Streamlit reruns the page on every click.
+
+    Rows stay in this person's own browser session, never in a shared cache.
+    """
+
+    @functools.wraps(read)
+    def wrapper() -> list[dict]:
+        client = _signed_in_client()
+        saved = st.session_state.setdefault("saved_reads", {})
+        version = _changes.get(client, 0)
+        old = saved.get(read.__name__)
+        if old and old["client"] is client and old["version"] == version:
+            if time.monotonic() - old["when"] < READ_SECONDS:
+                return copy.deepcopy(old["rows"])
+        rows = read()
+        saved[read.__name__] = {
+            "client": client,
+            "version": version,
+            "when": time.monotonic(),
+            "rows": copy.deepcopy(rows),
+        }
+        return rows
+
+    return wrapper
+
+
+@_remembered
 def list_items() -> list[dict]:
     client = _signed_in_client()
     fields = "id, category, title, details"
@@ -240,19 +289,19 @@ def save_items(items: list[dict]) -> int:
         | {name: item.get(name) or None for name in extras}
         for item in items
     ]
-    return len(_run(client.table(TABLE).insert(rows)))
+    return len(_change(client, client.table(TABLE).insert(rows)))
 
 
 def update_extras(item_id: str, values: dict) -> None:
     """Change an item's links or dates. Nothing else about it can be changed."""
     client = _signed_in_client()
     change = {name: values[name] or None for name in EXTRA_FIELDS if name in values}
-    _run(client.table(TABLE).update(change).eq("id", item_id))
+    _change(client, client.table(TABLE).update(change).eq("id", item_id))
 
 
 def delete_item(item_id: str) -> None:
     client = _signed_in_client()
-    _run(client.table(TABLE).delete().eq("id", item_id))
+    _change(client, client.table(TABLE).delete().eq("id", item_id))
 
 
 def delete_all_items() -> int:
@@ -262,7 +311,7 @@ def delete_all_items() -> int:
     count = 0
     for table in (TABLE, PROOF, MATCHES, APPLICATIONS, CHECKS):
         try:
-            count += len(_run(client.table(table).delete().eq("user_id", user_id)))
+            count += len(_change(client, client.table(table).delete().eq("user_id", user_id)))
         except MissingTableError:
             continue  # No table means there is nothing in it to delete.
     return count
@@ -283,6 +332,7 @@ def _link_time(works: bool) -> str | None:
     return datetime.now(UTC).isoformat() if works else None
 
 
+@_remembered
 def list_proof() -> list[dict]:
     client = _signed_in_client()
     fields = "id, kind, title, details, url, link_worked_at"
@@ -298,23 +348,24 @@ def add_proof(kind: str, title: str, details: str, url: str | None, works: bool)
         "url": url,
         "link_worked_at": _link_time(works),
     }
-    _run(client.table(PROOF).insert(row))
+    _change(client, client.table(PROOF).insert(row))
 
 
 def set_link_result(item_id: str, works: bool) -> None:
     client = _signed_in_client()
     change = {"link_worked_at": _link_time(works)}
-    _run(client.table(PROOF).update(change).eq("id", item_id))
+    _change(client, client.table(PROOF).update(change).eq("id", item_id))
 
 
 def delete_proof(item_id: str) -> None:
     client = _signed_in_client()
-    _run(client.table(PROOF).delete().eq("id", item_id))
+    _change(client, client.table(PROOF).delete().eq("id", item_id))
 
 
 # --- Saved matches -----------------------------------------------------------
 
 
+@_remembered
 def list_matches() -> list[dict]:
     client = _signed_in_client()
     fields = "id, job_id, job_title, source, requirements, created_at"
@@ -329,17 +380,18 @@ def save_match(job_id: str, job_title: str, source: str, requirements: list[dict
         "source": source,
         "requirements": requirements,
     }
-    _run(client.table(MATCHES).insert(row))
+    _change(client, client.table(MATCHES).insert(row))
 
 
 def delete_job(job_id: str) -> None:
     client = _signed_in_client()
-    _run(client.table(MATCHES).delete().eq("job_id", job_id))
+    _change(client, client.table(MATCHES).delete().eq("job_id", job_id))
 
 
 # --- Application tracker -----------------------------------------------------
 
 
+@_remembered
 def list_applications() -> list[dict]:
     client = _signed_in_client()
     fields = (
@@ -350,22 +402,22 @@ def list_applications() -> list[dict]:
 
 def add_application(values: dict) -> None:
     client = _signed_in_client()
-    _run(client.table(APPLICATIONS).insert(values))
+    _change(client, client.table(APPLICATIONS).insert(values))
 
 
 def update_application(application_id: str, values: dict) -> None:
     client = _signed_in_client()
-    _run(client.table(APPLICATIONS).update(values).eq("id", application_id))
+    _change(client, client.table(APPLICATIONS).update(values).eq("id", application_id))
 
 
 def delete_application(application_id: str) -> None:
     client = _signed_in_client()
-    _run(client.table(APPLICATIONS).delete().eq("id", application_id))
+    _change(client, client.table(APPLICATIONS).delete().eq("id", application_id))
 
 
 def save_approved_text(job_id: str, title: str, company: str, text: str) -> None:
     """Add approved text to this job's tracker entry, creating it if needed."""
-    for application in list_applications():
+    for application in list_applications.__wrapped__():  # The newest list, so none is added twice
         if application["job_id"] == job_id:
             update_application(application["id"], {"approved_text": text})
             return
@@ -377,6 +429,7 @@ def save_approved_text(job_id: str, title: str, company: str, text: str) -> None
 # --- AI job checks -----------------------------------------------------------
 
 
+@_remembered
 def list_job_checks() -> list[dict]:
     """Return the last 30 days of checks. Older ones are out of date anyway."""
     client = _signed_in_client()
@@ -388,6 +441,6 @@ def list_job_checks() -> list[dict]:
 def save_job_check(job_key: str, fingerprint: str, requirements: list[dict]) -> None:
     client = _signed_in_client()
     row = {"job_key": job_key, "fingerprint": fingerprint, "requirements": requirements}
-    _run(client.table(CHECKS).insert(row))
+    _change(client, client.table(CHECKS).insert(row))
     old = (datetime.now(UTC) - timedelta(days=30)).isoformat()
-    _run(client.table(CHECKS).delete().lt("created_at", old))
+    _change(client, client.table(CHECKS).delete().lt("created_at", old))

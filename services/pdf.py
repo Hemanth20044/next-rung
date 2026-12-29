@@ -1,7 +1,5 @@
 """Reads text from PDF files with PyMuPDF."""
 
-import pymupdf
-
 from settings import MAX_PDF_PAGES
 
 
@@ -13,6 +11,8 @@ class PDFError(Exception):
 
 
 def read_pdf(data: bytes) -> str:
+    import pymupdf  # Loaded on first use, so other pages open faster
+
     try:
         with pymupdf.open(stream=data, filetype="pdf") as document:
             if document.needs_pass:
@@ -36,6 +36,8 @@ def read_links(data: bytes) -> list[str]:
 
     Resumes often show only "GitHub" or "Live", with the address hidden behind it.
     """
+    import pymupdf
+
     found = {}
     try:
         with pymupdf.open(stream=data, filetype="pdf") as document:

@@ -9,6 +9,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import httpx2
+from google.genai import errors
 from streamlit.testing.v1 import AppTest
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -78,6 +80,50 @@ class DatabaseRuleTests(unittest.TestCase):
         self.assertNotIn("user_id", str(client.table().insert.call_args_list))
 
 
+class RememberedReadTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch("services.database.st")).session_state = {}
+        self.login = self.enterContext(patch("services.database._signed_in_client"))
+        self.login.return_value = MagicMock()
+        self.query = self.enterContext(patch("services.database._run"))
+        self.query.side_effect = lambda query: [{"id": "1"}]
+
+    def test_reads_are_reused_until_something_changes(self):
+        database.list_proof()[0]["id"] = "edited by a page"
+        self.assertEqual(database.list_proof(), [{"id": "1"}])
+        self.assertEqual(self.query.call_count, 1)
+        database.delete_proof("1")
+        database.list_proof()
+        self.assertEqual(self.query.call_count, 3)
+
+    def test_a_failed_change_also_clears_reads(self):
+        database.list_proof()
+        self.query.side_effect = database.DatabaseError("lost connection")
+        with self.assertRaises(database.DatabaseError):
+            database.delete_proof("1")
+        self.query.side_effect = lambda query: []
+        self.assertEqual(database.list_proof(), [])
+
+    def test_reads_get_old(self):
+        database.list_proof()
+        later = database.time.monotonic() + database.READ_SECONDS + 1
+        with patch("services.database.time.monotonic", return_value=later):
+            database.list_proof()
+        self.assertEqual(self.query.call_count, 2)
+
+    def test_another_login_never_sees_them(self):
+        database.list_proof()
+        self.login.return_value = MagicMock()
+        self.query.side_effect = lambda query: []
+        self.assertEqual(database.list_proof(), [])
+
+    def test_an_ended_login_sees_nothing(self):
+        database.list_proof()
+        self.login.side_effect = database.DatabaseError("ended")
+        with self.assertRaises(database.DatabaseError):
+            database.list_proof()
+
+
 class VisitorTests(unittest.TestCase):
     def test_private_pages_do_not_exist_for_visitors(self):
         app = open_app()
@@ -87,7 +133,7 @@ class VisitorTests(unittest.TestCase):
 
     def test_public_pages_touch_no_services(self):
         with (
-            patch("services.ai.genai.Client") as gemini,
+            patch("google.genai.Client") as gemini,
             patch("services.database.create_client") as supabase,
         ):
             app = open_app()
@@ -102,7 +148,7 @@ class VisitorTests(unittest.TestCase):
         with (
             patch("services.ai.get_secret", return_value="key"),
             patch("services.ai.current_user", return_value=None),
-            patch("services.ai.genai.Client") as gemini,
+            patch("google.genai.Client") as gemini,
             self.assertRaisesRegex(ai.AIError, "Sign in"),
         ):
             ai.review_resume("text", "job")
@@ -175,7 +221,7 @@ class LimitTests(unittest.TestCase):
             patch("services.ai.get_secret", return_value="key"),
             patch("services.ai.current_user", return_value={"id": "t"}),
             patch("services.ai.use_ai") as counted,
-            patch("services.ai.genai.Client") as gemini,
+            patch("google.genai.Client") as gemini,
             self.assertLogs("services.ai") as logs,
         ):
             ai.log.warning("start")  # assertLogs needs at least one line.
@@ -192,25 +238,25 @@ class LimitTests(unittest.TestCase):
     def test_busy_models_are_skipped(self):
         first, second, third = ai.GEMINI_MODELS[:3]
         good = MagicMock(text="ready")
-        busy = [ai.errors.APIError(code, {}) for code in (503, 429)]
+        busy = [errors.APIError(code, {}) for code in (503, 429)]
         ai._resting.clear()
         self.assertEqual(self.ask(*busy, good), ("ready", [first, second, third]))
         self.assertEqual(self.ask(good), ("ready", [third]))  # Still resting
         ai._resting.clear()
-        slow = ai.httpx2.ReadTimeout("slow")
+        slow = httpx2.ReadTimeout("slow")
         self.assertEqual(self.ask(slow, MagicMock(text=""), good)[1], [first, second, third])
         ai._resting.clear()
         self.assertEqual(self.ask(good), ("ready", [first]))
 
     def test_problems_are_explained(self):
         ai._resting.clear()
-        busy = [ai.errors.APIError(503, {})] * len(ai.GEMINI_MODELS)
+        busy = [errors.APIError(503, {})] * len(ai.GEMINI_MODELS)
         for _ in range(2):  # When all are resting, they are still tried.
             answer, tried = self.ask(*busy)
             self.assertIn("very busy", answer)
             self.assertEqual(tried, ai.GEMINI_MODELS)
         ai._resting.clear()
-        answer, tried = self.ask(ai.errors.APIError(403, {}))
+        answer, tried = self.ask(errors.APIError(403, {}))
         self.assertIn("GEMINI_API_KEY", answer)
         self.assertEqual(len(tried), 1)  # Another model would not help.
 

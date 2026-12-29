@@ -39,3 +39,6 @@ toolbarMode = "minimal"
 
 [server]
 maxUploadSize = 5
+# Checking every file for edits after each click is slow on a small free server.
+# While changing the code, add --server.fileWatcherType auto to the run command.
+fileWatcherType = "none"
