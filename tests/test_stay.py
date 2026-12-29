@@ -1,5 +1,6 @@
 """Staying signed in with the login cookie. No keys or internet needed."""
 
+import importlib
 import sys
 import unittest
 from pathlib import Path
@@ -10,6 +11,7 @@ from starlette.applications import Starlette
 from starlette.routing import Route
 from starlette.testclient import TestClient
 from streamlit.testing.v1 import AppTest
+from streamlit.web.server.app_discovery import discover_asgi_app
 from supabase_auth.errors import AuthApiError, AuthRetryableError
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -73,7 +75,7 @@ class PageTests(unittest.TestCase):
     def open(self, cookie, client):
         self.enterContext(patch("services.stay._cookie", return_value=cookie))
         self.enterContext(patch("services.database._new_client", return_value=client))
-        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+        app = AppTest.from_file(str(ROOT / "menu.py"), default_timeout=30).run()
         self.assertFalse(app.exception)
         return app
 
@@ -89,7 +91,7 @@ class PageTests(unittest.TestCase):
         page = "".join(str(element.proto) for element in app.main)
         self.assertNotIn("token-two", page)
         # A second tab shares the client, so the token is not used up twice.
-        other = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30)
+        other = AppTest.from_file(str(ROOT / "menu.py"), default_timeout=30)
         with patch("services.stay._cookie", return_value="k.token-two"):
             other.run()
         self.assertIn("user", other.session_state)
@@ -139,6 +141,24 @@ class PageTests(unittest.TestCase):
         client.auth.get_session.return_value = None
         app.run()
         self.assertNotIn("user", app.session_state)
+
+
+class StartTests(unittest.TestCase):
+    def test_app_py_answers_the_cookie_address(self):
+        # Render starts app.py. Without this address, a reload signs people out.
+        found = discover_asgi_app(ROOT / "app.py")
+        self.assertEqual(found.import_string, "app:app")
+        site = TestClient(importlib.import_module("app").app)
+        self.assertEqual(site.post(stay.PATH).status_code, 403)  # Refused: no ticket
+
+    def test_private_addresses_ask_visitors_to_sign_in(self):
+        app = AppTest.from_file(str(ROOT / "menu.py"), default_timeout=30)
+        with patch("streamlit.navigation") as navigation:
+            app.run()
+        pages = {p.url_path: p for group in navigation.call_args.args[0].values() for p in group}
+        for name in ("import_resume", "profile", "proof", "progress", "startups", "drafts", "tracker"):
+            with self.subTest(name=name):
+                self.assertEqual(pages[name].visibility, "hidden")
 
 
 if __name__ == "__main__":

@@ -20,7 +20,7 @@ from services.pdf import read_links  # noqa: E402
 
 
 def open_page(view, **state):
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30)
+    app = AppTest.from_file(str(ROOT / "menu.py"), default_timeout=30)
     app.session_state["user"] = {"id": "user-1", "email": "a@example.com"}
     for name, value in state.items():
         app.session_state[name] = value

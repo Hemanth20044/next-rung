@@ -23,7 +23,7 @@ PRIVATE_PAGES = ("import_resume", "profile", "proof", "progress", "drafts", "sta
 
 
 def open_app(**state):
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30)
+    app = AppTest.from_file(str(ROOT / "menu.py"), default_timeout=30)
     for name, value in state.items():
         app.session_state[name] = value
     return app.run()
@@ -260,7 +260,7 @@ class AccountTests(unittest.TestCase):
         link_id = back.split("=")[1]
 
         def visit():
-            app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30)
+            app = AppTest.from_file(str(ROOT / "menu.py"), default_timeout=30)
             app.query_params["reset"] = link_id
             app.query_params["code"] = "from-email"
             return app.run()

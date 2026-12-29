@@ -53,7 +53,7 @@ class PageTests(unittest.TestCase):
     def test_pages_open(self):
         for view in (None, "views/account.py", "views/demo.py", "views/privacy.py", "views/find_jobs.py", "views/job_match.py", "views/resume.py"):
             with self.subTest(view=view):
-                app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+                app = AppTest.from_file(str(ROOT / "menu.py"), default_timeout=30).run()
                 if view:
                     app.switch_page(view).run()
                 self.assertFalse(app.exception)
@@ -82,7 +82,7 @@ ITEMS = [
 
 class ProfileTests(unittest.TestCase):
     def open_page(self, view, **state):
-        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30)
+        app = AppTest.from_file(str(ROOT / "menu.py"), default_timeout=30)
         app.session_state["user"] = {"id": "user-1", "email": "a@example.com"}
         for name, value in state.items():
             app.session_state[name] = value
@@ -96,7 +96,7 @@ class ProfileTests(unittest.TestCase):
         self.assertFalse(app.exception)
 
     def test_private_pages_need_sign_in(self):
-        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+        app = AppTest.from_file(str(ROOT / "menu.py"), default_timeout=30).run()
         for view in ("views/profile.py", "views/import_resume.py"):
             with self.subTest(view=view), self.assertRaises(ValueError):
                 app.switch_page(view)
@@ -761,7 +761,7 @@ class JobTests(unittest.TestCase):
             self.assertEqual(titles, ["Role 1", "Role 2"])
 
             get.reset_mock()
-            app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30)
+            app = AppTest.from_file(str(ROOT / "menu.py"), default_timeout=30)
             app.session_state["job_search"] = search | {"pages": 1}
             app.run()
             app.switch_page("views/find_jobs.py").run()
@@ -810,7 +810,7 @@ class JobTests(unittest.TestCase):
 
     def test_page_is_open_without_sign_in(self):
         with patch("services.jobs.fetch_greenhouse", return_value=[job(1)]):
-            app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30)
+            app = AppTest.from_file(str(ROOT / "menu.py"), default_timeout=30)
             app.session_state["job_search"] = SEARCH
             app.run()
             app.switch_page("views/find_jobs.py").run()

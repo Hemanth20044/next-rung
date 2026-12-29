@@ -2,7 +2,7 @@
 
 The cookie is HttpOnly, so no script on the page can read it. A Streamlit page
 cannot set such a cookie itself. Instead the page is given a random ticket that
-works once, and swaps it at /login-cookie (see server.py) for the real cookie.
+works once, and swaps it at /login-cookie (see app.py) for the real cookie.
 
 Supabase changes the login token about once an hour and cancels the login if an old
 one is reused, so tabs that share a cookie also share one Supabase client here. A
