@@ -75,7 +75,7 @@ else:
         "later. The full advert is not saved."
     )
     with st.form("save"):
-        title = st.text_input("Name this job", placeholder="Junior data analyst", max_chars=200)
+        title = st.text_input("Name this job", placeholder="Junior data analyst", max_chars=200, autocomplete="off")
         if st.form_submit_button("Save this match"):
             if not title.strip():
                 st.error("Give the job a name first.")

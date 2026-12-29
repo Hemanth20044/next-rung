@@ -9,7 +9,7 @@ st.title("Resume notes")
 require_sign_in()
 st.caption(AI_NOTE)
 
-role = st.text_input("Job you want", placeholder="Junior data analyst", max_chars=100)
+role = st.text_input("Job you want", placeholder="Junior data analyst", max_chars=100, autocomplete="off")
 upload = st.file_uploader("Your resume (PDF, up to 5 MB)", type="pdf")
 
 if st.button("Get notes", type="primary", disabled=not (role.strip() and upload)):

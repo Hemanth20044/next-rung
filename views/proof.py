@@ -66,13 +66,13 @@ with st.form(f"proof-{turn}"):
         default="project",
         required=True,
     )
-    title = st.text_input("Title", max_chars=200)
+    title = st.text_input("Title", max_chars=200, autocomplete="off")
     details = st.text_area(
         "What does it show?",
         max_chars=1000,
         placeholder="Which skills you used and what you did",
     )
-    url = st.text_input("Web link (optional, except for Link)", max_chars=2000)
+    url = st.text_input("Web link (optional, except for Link)", max_chars=2000, autocomplete="off")
     submitted = st.form_submit_button("Add", type="primary")
 
 if submitted:

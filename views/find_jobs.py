@@ -56,8 +56,8 @@ elif not ready:
     st.info("Sign in to search popular sites. Company boards work without signing in.")
 
 with st.form("search"):
-    keywords = st.text_input("Keywords", placeholder="data analyst", max_chars=100)
-    where = st.text_input("Place (optional)", placeholder="London", max_chars=100)
+    keywords = st.text_input("Keywords", placeholder="data analyst", max_chars=100, autocomplete="off")
+    where = st.text_input("Place (optional)", placeholder="London", max_chars=100, autocomplete="off")
     with st.container(horizontal=True):
         internship = st.checkbox("Internships only")
         remote = st.checkbox("Remote only")
@@ -78,8 +78,8 @@ with st.form("search"):
             "Paste a careers link such as jobs.lever.co/company, or just the company "
             f"part. Up to {MAX_BOARDS} of each, separated by commas."
         )
-        greenhouse = st.text_input("Greenhouse boards", ", ".join(GREENHOUSE_BOARDS))
-        lever = st.text_input("Lever boards", ", ".join(LEVER_BOARDS))
+        greenhouse = st.text_input("Greenhouse boards", ", ".join(GREENHOUSE_BOARDS), autocomplete="off")
+        lever = st.text_input("Lever boards", ", ".join(LEVER_BOARDS), autocomplete="off")
     if st.form_submit_button("Search", type="primary"):
         st.session_state.job_search = {
             "keywords": keywords,

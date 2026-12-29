@@ -33,10 +33,10 @@ def fields(key: str, current: dict) -> dict:
     deadline = current.get("deadline")
     values = {
         "title": st.text_input(
-            "Job title", current.get("title", ""), max_chars=200, key=f"title-{key}"
+            "Job title", current.get("title", ""), max_chars=200, key=f"title-{key}", autocomplete="off"
         ).strip(),
         "company": st.text_input(
-            "Company", current.get("company", ""), max_chars=200, key=f"company-{key}"
+            "Company", current.get("company", ""), max_chars=200, key=f"company-{key}", autocomplete="off"
         ).strip(),
         "status": st.selectbox(
             "Status",
@@ -51,6 +51,7 @@ def fields(key: str, current: dict) -> dict:
             max_chars=200,
             placeholder="Send application",
             key=f"step-{key}",
+            autocomplete="off",
         ).strip(),
     }
     chosen = st.date_input(

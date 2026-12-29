@@ -46,6 +46,7 @@ def extra_boxes(category: str, current: dict, key: str) -> dict:
             max_chars=MAX_URL,
             placeholder=HINTS[field],
             key=f"{field}-{key}",
+            autocomplete="off",
         )
     return typed
 

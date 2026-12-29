@@ -65,6 +65,7 @@ with st.form("startup-search"):
         "What work do you want? (optional)",
         placeholder="Backend internship, health or education",
         max_chars=150,
+        autocomplete="off",
     )
     place = st.selectbox("Where", list(PLACES), format_func=PLACES.get)
     hiring = st.checkbox("Only startups that say they are hiring")

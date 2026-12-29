@@ -70,7 +70,7 @@ with st.form("review"):
             with st.container(border=True):
                 keep = st.checkbox(f"Keep {heading.lower()} item {number + 1}", key=f"keep-{key}")
                 title = st.text_input(
-                    "Title", item["title"], max_chars=MAX_TITLE, key=f"title-{key}"
+                    "Title", item["title"], max_chars=MAX_TITLE, key=f"title-{key}", autocomplete="off"
                 )
                 details = st.text_area(
                     "Details", item["details"], max_chars=MAX_DETAILS, key=f"details-{key}"

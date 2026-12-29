@@ -44,7 +44,7 @@ if not work:
         job_id = st.selectbox(
             "Saved job", list(jobs), format_func=lambda job: jobs[job]["job_title"]
         )
-        company = st.text_input("Company (optional)", max_chars=200)
+        company = st.text_input("Company (optional)", max_chars=200, autocomplete="off")
         start = st.form_submit_button("Write drafts", type="primary")
     if not start:
         st.stop()
